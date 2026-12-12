@@ -1,0 +1,9 @@
+{
+  "framework": "fastapi",
+  "functions": {
+    "app.py": {
+      "maxDuration": 60,
+      "includeFiles": "src/pr_reviewer/api/islands/**"
+    }
+  }
+}
