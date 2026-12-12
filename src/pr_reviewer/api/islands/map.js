@@ -7,7 +7,7 @@ const roles = {
   contract_auditor: ["Contract auditor", "#815085", "Watchtower"],
   concurrency_guard: ["Concurrency guard", "#a6532c", "Watchtower"],
   test_gap_finder: ["Test gap finder", "#466ca3", "Test sanctuary"],
-  critic_synthesizer: ["Critic", "#83681f", "Verdict beacon"],
+  critic_synthesizer: ["Critic", "#83681f", "Review HQ"],
 };
 const agents = Object.keys(roles);
 function demo() {
@@ -60,14 +60,14 @@ function demo() {
     });
     if (i === 1 || i === 2) {
       const f = {
-        title: i === 1 ? "Response field renamed" : "Possible lock gap",
+        title: i === 1 ? "Order number field renamed" : "Two updates may overwrite each other",
         line: i === 1 ? 18 : 32,
         confidence: i === 1 ? 0.91 : 0.58,
         severity: i === 1 ? "high" : "medium",
         explanation:
           i === 1
-            ? "Existing clients still read the original field."
-            : "The lock may be released before the update.",
+            ? "Apps using the old field may stop showing the order number."
+            : "If two people save at once, one person’s changes could be lost.",
         evidence: [
           i === 1
             ? "The response now uses order_ref."
@@ -157,8 +157,7 @@ function apply(e) {
   }
   if (e.event === "finding_filtered" || e.event === "finding_kept") {
     markers.set(e.finding_id, { ...markers.get(e.finding_id), ...e });
-    if (e.event === "finding_filtered" && villager)
-      villager.status = "filtered";
+
   }
   if (e.event.startsWith("run_")) stage = e.status;
 }
@@ -201,6 +200,8 @@ function usageText(steps) {
   );
 }
 function updateReadouts() {
+  $("pause").disabled = pos === events.length && source !== "live";
+  $("end").disabled = pos === events.length;
   $("timeline").max = events.length;
   $("timeline").value = pos;
   $("back").disabled = pos === 0;
@@ -211,7 +212,7 @@ function updateReadouts() {
     current && Number.isFinite(current.total_tokens)
       ? current.total_tokens.toLocaleString() +
         " tokens · " +
-        current.latency_seconds.toFixed(2) +
+        Number(current.latency_seconds ?? 0).toFixed(2) +
         " s wall time"
       : usageText(
           Array.from(villagers.values()).flatMap((v) =>
@@ -225,21 +226,131 @@ function el(tag, text) {
   return n;
 }
 function findingLabel(e) {
-  if (e.status === "filtered") return "× Filtered";
-  if (e.status === "kept") return "◆ Kept";
-  return "◇ Raised";
+  if (e.status === "filtered") return "× Dismissed";
+  if (e.status === "kept") return "◆ In report";
+  return "◇ Pending";
 }
 function choose(key) {
+  pausePlayback(true);
   selection = key;
   renderPanel();
+  $("entity").focus();
+  if (key.startsWith("f:")) $("summary").scrollIntoView({block: "nearest"});
 }
+const jobs = {
+  scope_analyst: ["Impact", "What else could this change affect?"],
+  contract_auditor: ["Compatibility", "Will existing apps still work?"],
+  concurrency_guard: ["Timing", "Could simultaneous updates interfere?"],
+  test_gap_finder: ["Tests", "Which changes need more testing?"],
+  critic_synthesizer: ["Final review", "Which concerns have enough evidence to report?"],
+};
+const states = {
+  idle: "Waiting", analyzing: "Checking", flagged: "Concern raised",
+  completed: "Done", degraded: "Incomplete", retrying: "Trying again", failed: "Failed",
+};
+function explain(f) {
+  if (f.status === "kept") return "Included because it concerns a changed line and passed the evidence and confidence checks.";
+  if (f.status !== "filtered") return "A reviewer raised this concern. No final decision has been recorded yet.";
+  return ({
+    "Below confidence threshold": "The reviewer was too uncertain to include this in the report.",
+    "Missing evidence": "There was no supporting evidence.",
+    "Duplicate finding": "Another finding already covers this concern.",
+    "Outside changed lines": "The line was outside the proposed changes.",
+  })[f.detail] || f.detail || "The final reviewer left this out.";
+}
+
+function renderStory(log, finding, agent, land, key, related) {
+  const e = log.at(-1);
+  const all = [...markers.values()];
+  const kept = all.filter(f => f.status === "kept");
+  const pending = all.filter(f => f.status === "flagged");
+  const dismissed = all.filter(f => f.status === "filtered");
+  const done = ["completed", "failed", "degraded"].includes(stage);
+  const review = e?.reviewer || e?.agent;
+  const job = jobs[review];
+  const count = kept.length + (kept.length === 1 ? " concern" : " concerns");
+  let phase = "1 / 3 · Map changes";
+  let title = e ? "Finding the parts of the project that changed" : "Waiting for a review";
+  let why = "Four specialists check the changes. A final reviewer decides what goes into the report.";
+  if (e?.status === "touched") {
+    title = "Found a change in " + e.island;
+    why = e.path + " · Each island groups related files.";
+  }
+  if (job) {
+    phase = review === agents[4] ? "3 / 3 · Final review" : "2 / 3 · Specialist checks";
+    title = job[0] + (e.path ? " · " + e.path : "");
+    why = job[1];
+    if (e.status === "retrying") why = "The first attempt had trouble. This reviewer is trying again.";
+    if (e.status === "degraded") why = "This check could not finish. Review these changes manually.";
+    if (e.event === "stage_changed" && e.status === "completed")
+      title = job[0] + " check finished";
+  }
+  if (e?.finding_id && markers.has(e.finding_id)) {
+    const f = markers.get(e.finding_id);
+    title = findingLabel(f) + " · " + f.title;
+    why = f.status === "flagged" ? f.explanation || explain(f) : explain(f);
+  }
+  if (done) {
+    phase = "3 / 3 · Review complete";
+    title = kept.length ? count + " to investigate" : "No concerns in the report";
+    why = kept.length ? kept[0].title + " — " + (kept[0].explanation || kept[0].path)
+      : "Check the changes yourself before merging. Automated checks can miss problems.";
+    if (stage !== "completed") {
+      phase = stage === "failed" ? "Review failed" : "Partial review";
+      title = "Some checks did not finish";
+      why = "Results may be incomplete. Check the agent details and rerun the review.";
+    }
+  }
+  $("phase").textContent = phase;
+  $("headline").textContent = title;
+  $("why").textContent = why;
+  const results = $("results");
+  results.replaceChildren(el("p", kept.length + " in report · " + pending.length +
+    " pending · " + dismissed.length + " dismissed"));
+  for (const f of [...kept, ...pending, ...dismissed]) {
+    const b = el("button", "");
+    b.className = f.status;
+    b.append(el("small", findingLabel(f) + (f.severity ? " · " + f.severity + " severity" : "")), f.title);
+    b.setAttribute("aria-pressed", String(f === finding));
+    b.onclick = () => choose("f:" + f.finding_id);
+    results.append(b);
+  }
+  const summary = $("summary");
+  summary.replaceChildren();
+  if (finding) {
+    summary.append(el("p", finding.explanation || finding.title), el("p", explain(finding)),
+      el("small", (jobs[finding.agent]?.[0] || finding.agent) + " · " + finding.path + (finding.line ? ":" + finding.line : "")));
+  } else if (agent) {
+    const v = villagers.get(key);
+    summary.append(el("p", jobs[key][1]), el("p", (states[v.status] || v.status) +
+      (v.island ? " · " + v.island : "") + " · " + related.length + " related concerns"));
+  } else if (land) {
+    summary.append(el("p", key + " · " + related.length + " related concerns. Expand details for files and changed code."));
+  } else {
+    summary.append(el("p", "Select a concern to see why it matters and how the final reviewer decided."));
+  }
+  for (const [a, v] of villagers) {
+    let b = $("crew").children[agents.indexOf(a)];
+    if (!b) {
+      b = el("button", "");
+      b.style.setProperty("--color", roles[a][1]);
+      b.append(el("strong", agents.indexOf(a) + 1), jobs[a][0], el("small", jobs[a][1]), el("em", ""));
+      b.onclick = () => choose("a:" + a);
+      $("crew").append(b);
+    }
+    b.lastChild.textContent = done && v.status === "idle" ? "No activity recorded" : states[v.status] || v.status;
+    b.classList.toggle("working", !done && review === a);
+    b.setAttribute("aria-pressed", String(selection === "a:" + a));
+  }
+}
+
 function renderPanel() {
   const select = $("entity");
   select.replaceChildren();
   function option(key, name) {
     select.add(new Option(name, key));
   }
-  option("hub", "Verdict beacon");
+  option("hub", "Review HQ");
   for (const a of agents) option("a:" + a, roles[a][0]);
   for (const i of islands.keys()) option("i:" + i, i);
   for (const [id, finding] of markers) option("f:" + id, finding.title);
@@ -274,7 +385,7 @@ function renderPanel() {
   if (agent) {
     const v = villagers.get(key);
     details.append(el("p", roles[key][2] + " · " + v.status));
-    details.append(el("p", v.island || "Verdict beacon"));
+    details.append(el("p", v.island || "Review HQ"));
     list(
       "Agent steps",
       Array.from(v.steps.values()).map(
@@ -317,7 +428,7 @@ function renderPanel() {
       );
     }
   } else if (!finding) {
-    details.append(el("p", (repo || "Verdict beacon") + " · " + stage));
+    details.append(el("p", (repo || "Review HQ") + " · " + stage));
   }
   if (finding) {
     details.append(el("h3", finding.title));
@@ -395,17 +506,7 @@ function renderPanel() {
           (e.detail ? " · " + e.detail : ""),
       ),
   );
-  $("crew").replaceChildren();
-  for (const [a, v] of villagers) {
-    const b = el("button", roles[a][0]);
-    b.style.setProperty("--color", roles[a][1]);
-    b.append(
-      el("small", v.status),
-      el("small", usageText(Array.from(v.steps.values()))),
-    );
-    b.onclick = () => choose("a:" + a);
-    $("crew").append(b);
-  }
+  renderStory(log, finding, agent, land, key, relatedFindings);
   updateReadouts();
   $("status").textContent =
     (source === "demo" ? "Demo" : source === "file" ? "Recording" : "Live") +
@@ -440,10 +541,10 @@ function frame(now) {
       : 450;
     due =
       now +
-      Math.max(380, Math.min(1800, gap || 380)) / Number($("speed").value);
+      Math.max(e.finding_id ? 3400 : 750, Math.min(1800, gap || 750)) / Number($("speed").value);
   }
-  const width = Math.max(340, canvas.parentElement.clientWidth),
-    cols = Math.max(1, Math.floor(width / 220));
+  const width = Math.max(210, canvas.parentElement.clientWidth),
+    cols = Math.max(1, Math.floor(width / 204));
   const height = 150 + Math.max(1, Math.ceil(islands.size / cols)) * 155;
   const dpr = window.devicePixelRatio || 1;
   if (
@@ -469,7 +570,7 @@ function frame(now) {
   const hub = { x: width / 2, y: 65 };
   const coords = new Map();
   hitboxes = [];
-  function land(x, y, name, hubLand, active, filtered) {
+  function land(x, y, name, hubLand, active) {
     ctx.save();
     ctx.translate(x, y);
     const rim = [
@@ -543,14 +644,12 @@ function frame(now) {
         ],
         "#58896e",
       );
-      if (active) label("◆ " + active, 60, -14, 13, "#a63d31");
-      if (filtered) label("× " + filtered, -50, -17, 13, "#4b5753");
     }
     label(name.length > 24 ? name.slice(0, 22) + "…" : name, 0, 51, 14);
     ctx.restore();
     hitboxes.push({ x, y, w: 96, h: 52, key: hubLand ? "hub" : "i:" + name });
   }
-  land(hub.x, hub.y, "Verdict beacon", true, 0, 0);
+  land(hub.x, hub.y, "Review HQ", true, 0);
   let i = 0;
   for (const name of islands.keys()) {
     const x = (((i % cols) + 0.5) * width) / cols,
@@ -564,7 +663,7 @@ function frame(now) {
       name,
       false,
       marks.filter((m) => m.status !== "filtered").length,
-      marks.filter((m) => m.status === "filtered").length,
+
     );
     const visible = marks.slice(-5);
     visible.forEach((finding, index) => {
@@ -575,7 +674,7 @@ function frame(now) {
         selection === "f:" + finding.finding_id ? "#fcf3cf" : "#f7faf4";
       ctx.fillRect(pinX - 15, pinY - 13, 30, 17);
       label(
-        (filtered ? "×" : "◆") + (finding.line ?? "?"),
+        (filtered ? "×" : finding.status === "kept" ? "◆" : "◇") + (finding.line ?? "?"),
         pinX,
         pinY,
         10,
@@ -596,7 +695,7 @@ function frame(now) {
       dx =
         dest.x + (dest === hub ? (idx - 2) * 23 : [-50, -16, 7, 40, 62][idx]),
       dy = dest.y + 10;
-    if (snapPositions) {
+    if (snapPositions || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       v.x = dx;
       v.y = dy;
     }
@@ -622,6 +721,11 @@ function frame(now) {
       ],
       roles[a][1],
     );
+    ctx.fillStyle = roles[a][1];
+    ctx.beginPath();
+    ctx.arc(x, y + 16, 9, 0, Math.PI * 2);
+    ctx.fill();
+    label(String(idx + 1), x, y + 20, 12, "#fff");
     if (selection === "a:" + a) {
       ctx.strokeStyle = "#304e40";
       ctx.strokeRect(x - 10, y - 24, 20, 33);
@@ -634,7 +738,7 @@ function frame(now) {
         14,
         "#923d27",
       );
-    hitboxes.push({ x, y: y - 7, w: 11, h: 16, key: "a:" + a });
+    hitboxes.push({ x, y, w: 11, h: 25, key: "a:" + a });
   });
   snapPositions = false;
   requestAnimationFrame(frame);
@@ -656,8 +760,10 @@ $("speed").onchange = () => {
 $("pause").onclick = () => {
   paused = !paused;
   $("pause").textContent = paused ? "Resume" : "Pause";
+  if (!paused) due = 0;
 };
 $("timeline").oninput = (e) => seek(Number(e.target.value));
+$("end").onclick = () => seek(events.length);
 $("back").onclick = () => seek(pos - 1);
 $("next").onclick = () => seek(pos + 1);
 $("restart").onclick = () => {
@@ -712,7 +818,7 @@ $("file").onchange = async (e) => {
       )
     )
       throw Error("Invalid recording");
-    if (version === revision) reset(data);
+    if (version === revision) { pausePlayback(false); reset(data); }
   } catch {
     if (version === revision)
       $("status").textContent = "Could not read this JSONL run";
@@ -757,6 +863,11 @@ async function poll() {
   } finally {
     polling = false;
   }
+}
+if (location.protocol === "file:") {
+  const live = $("source").querySelector('[value="live"]');
+  live.disabled = true;
+  live.textContent = "Live reviews require the server";
 }
 reset(demo());
 setInterval(poll, 850);
