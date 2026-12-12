@@ -546,7 +546,7 @@ function renderPanel() {
   renderStory(log, finding, agent, land, key, relatedFindings);
   updateReadouts();
   $("status").textContent =
-    (source === "demo" ? "Demo" : source === "file" ? "Recording" : "Live") +
+    (source === "demo" ? "Demo" : source === "review" ? "Review replay" : source === "file" ? "Recording" : "Live") +
     " · " +
     stage;
 }
