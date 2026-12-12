@@ -179,3 +179,50 @@ small {
   padding: 4px 8px;
   text-align: left;
 }
+
+.story {
+  margin: 16px clamp(16px, 4vw, 60px);
+  background: #194943;
+  border-radius: 14px;
+  padding: 18px 22px;
+  color: white;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.story strong { color: #ffda85; font-size: 12px; text-transform: uppercase; letter-spacing: .09em }
+.story h2 { margin: 5px 0; font-size: clamp(21px,2vw,29px) }
+#why { color: #daeee6; font-size: 14px }
+#end { color: #173e3c; flex: none; background: #ffdf96; border: none; font-weight: 650 }
+button:disabled { opacity: .55; cursor: default }
+button:hover:enabled, button[aria-pressed=true] { background: #e3f3e8 }
+:focus-visible { outline: 3px solid #be6216; outline-offset: 2px }
+#crew { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); align-items: stretch }
+#crew button { min-width: 0; border-radius: 10px; padding: 10px; font-size: 14px }
+#crew strong { display: inline-block; border-radius: 50%; background: var(--color); color:white; width: 23px; text-align:center; margin-right: 6px; line-height:23px }
+#crew small { margin: 5px 0; font-size:13px }
+#crew em { color:var(--color); font: bold 13px system-ui }
+#crew .working { box-shadow:0 0 0 2px var(--color); background:#fff5d9 }
+.crew { padding-bottom: 3px }
+aside { min-width:0; max-height: 75vh }
+#entity, #results button { width:100% }
+#results button { display:block; text-align:left; margin:7px 0; font-size:14px; padding:9px }
+#results small { font-weight:bold; color:#56655c }
+#results .kept { border-left:4px solid #ae422e; background:#fff1e6 }
+#results .flagged { border-left:4px solid #99650b }
+#summary, #results, details { font-size:14px }
+#summary p { margin:9px 0 }
+summary { cursor:pointer; font-weight:650; padding:12px 0; border-top:1px solid #ccd6cb }
+#metrics { color:#366258 }
+nav > *, select { max-width:100% }
+@media(max-width:1000px) { #crew { grid-template-columns:repeat(auto-fit,minmax(155px,1fr)) } }
+@media(max-width:760px) {
+  header, .story { flex-wrap:wrap }
+  aside { max-height:none }
+  #crew { grid-template-columns:1fr 1fr; gap:7px }
+  #crew button:last-child { grid-column:1/-1 }
+  #status { margin-left:0 }
+  .story { padding:14px }
+}
