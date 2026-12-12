@@ -3,22 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Repo Islands · DiffPulse</title>
+    <title>Repo Islands · Review map · DiffPulse</title>
     <link rel="stylesheet" href="style.css" />
     <script defer src="map.js"></script>
   </head>
   <body>
     <header>
       <span class="brand">◈ &nbsp; DiffPulse</span>
-      <h1>Repo Islands</h1>
+      <h1>Repo Islands · Review map</h1>
       <span id="status" role="status">Demo</span>
     </header>
     <nav aria-label="Playback">
       <label
         >Source
         <select id="source">
-          <option value="demo">Demo voyage</option>
-          <option value="live">Live journal</option>
+          <option value="demo">Example review</option>
+          <option value="live">Live reviews</option>
           <option value="file">Recorded file</option>
         </select></label
       >
@@ -48,12 +48,20 @@
         <input id="timeline" type="range" min="0" max="0" value="0" />
       </label>
     </nav>
+    <section class="story">
+      <div><strong id="phase"></strong>
+        <h2 id="headline" aria-live="polite"></h2>
+        <div id="why"></div>
+      </div>
+      <button id="end">Jump to latest</button>
+    </section>
+    <section class="crew" aria-label="Review team"><div id="crew"></div></section>
     <main>
       <section class="chart">
         <div class="heading">
-          <h2>Module chart</h2>
+          <h2>Review map</h2>
           <div class="readouts">
-            <span id="progress"></span><span id="metrics"></span>
+            <span id="progress"></span>
           </div>
         </div>
         <div class="viewport">
@@ -62,19 +70,23 @@
             aria-label="Island map. Choose an island or agent in the inspector for details."
           ></canvas>
         </div>
-        <div class="legend"><b>◆</b> Raised or kept <i>×</i> Filtered</div>
+        <div class="legend">Each island is a part of the project. Numbers match the reviewers above. Select a person, island or issue to pause and inspect.</div>
+        <div class="legend"><b>◇ Pending</b><b>◆ In report</b><span>× Dismissed</span> · Numbers beside symbols are code lines.</div>
       </section>
       <aside>
-        <h2>Inspector</h2>
+        <h2>Review results</h2>
+        <div id="results"></div>
+        <h3>Inspect</h3>
         <label class="sr" for="entity"
           >Select an island, villager or finding</label
         ><select id="entity"></select>
-        <div id="details"></div>
+        <div id="summary"></div>
+        <details id="technical"><summary>Engineering details</summary>
+          <small id="metrics"></small>
+          <div id="details"></div>
+        </details>
       </aside>
     </main>
-    <section class="crew">
-      <h2>Villagers</h2>
-      <div id="crew"></div>
-    </section>
+
   </body>
 </html>
